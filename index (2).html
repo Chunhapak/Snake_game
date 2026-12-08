@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>เกมงู</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; padding: 20px 16px; color: #e2e8f0; font-family: system-ui, sans-serif; text-align: center;
+         background: radial-gradient(circle at top, #1e3a5f, #0b1020 70%) #0b1020; }
+  main { max-width: 400px; margin: 0 auto; }
+  h1 { margin: 0 0 12px; font-size: 2rem; letter-spacing: .25em; color: #a3e635; font-weight: 500; }
+  .score { display: inline-block; padding: 6px 20px; margin-bottom: 12px; border: 1px solid #334155; border-radius: 999px; background: #0f172a; }
+  .score b { font-size: 1.3rem; color: #facc15; margin-left: 6px; }
+  .frame { position: relative; padding: 2px; border-radius: 12px; background: #334155; }
+  canvas { display: block; width: 100%; border-radius: 10px; }
+  #message { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%); padding: 8px 18px; border-radius: 999px;
+             background: rgba(2,6,23,.88); font-weight: 700; white-space: nowrap; pointer-events: none; }
+  #message:empty { display: none; }
+  #restart { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); white-space: nowrap; }
+  #restart[hidden] { display: none; }
+  #message.lose { top: 50%; padding: 14px 28px; font-size: 1.6rem; color: #fff; background: #dc2626; animation: pop .35s ease-out; }
+  .frame.shake { animation: shake .45s ease-out; background: #ef4444; }
+  @keyframes shake { 0%,100% { transform: translate(0); } 20% { transform: translate(-9px, 4px); } 40% { transform: translate(8px, -4px); }
+                     60% { transform: translate(-5px, 2px); } 80% { transform: translate(3px, -1px); } }
+  @keyframes pop { from { transform: translate(-50%, -50%) scale(.3); } 70% { transform: translate(-50%, -50%) scale(1.15); } }
+  .pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; margin: 18px 0 14px; }
+  button { border: 0; border-radius: 16px; background: #1e293b; color: #e2e8f0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+           font-size: 1.1rem; height: 52px; }
+  button:active { background: #475569; }
+  [data-dir=up] { grid-column: 2; }
+  [data-dir=left] { grid-column: 1; }
+  #restart { height: auto; padding: 10px 32px; font-size: 1rem; font-weight: 700; background: #84cc16; color: #0b1020; }
+  /* ธีมการ์ตูน */
+  body { color: #1f3b12; font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif; background: linear-gradient(#8fd8ff, #dff5ff) #dff5ff; }
+  h1 { font-weight: 900; color: #7ed957; -webkit-text-stroke: 7px #1f3b12; paint-order: stroke fill; }
+  .score { background: #fff; border: 3px solid #1f3b12; box-shadow: 0 4px 0 #1f3b12; font-weight: 700; }
+  .score b { color: #e8590c; }
+  .frame { padding: 4px; border-radius: 20px; background: #1f3b12; box-shadow: 0 6px 0 rgba(31,59,18,.35); }
+  canvas { border-radius: 16px; }
+  .pad button { background: #ffd43b; color: #1f3b12; border: 3px solid #1f3b12; box-shadow: 0 5px 0 #1f3b12; }
+  .pad button:active { transform: translateY(4px); box-shadow: 0 1px 0 #1f3b12; background: #fab005; }
+  #restart { border: 3px solid #1f3b12; box-shadow: 0 4px 0 #1f3b12; font-family: inherit; }
+  #message { background: #fff; color: #1f3b12; border: 3px solid #1f3b12; }
+  .credit { color: #1f3b12; }
+  canvas { touch-action: none; }
+  #toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+           padding: 6px 16px; border-radius: 999px; border: 3px solid #1f3b12; background: #ffd43b; font-weight: 700; }
+  #toast[hidden] { display: none; }
+  #pause { height: auto; padding: 8px 22px; font-size: 1rem; font-family: inherit; font-weight: 700; background: #fff; color: #1f3b12; border: 3px solid #1f3b12; }
+  #pause:disabled { opacity: .4; }
+  .hint { margin: 10px 0 0; font-size: .8rem; }
+  .levels { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .levels button, #sound { height: auto; padding: 7px 20px; font-size: .95rem; font-family: inherit; font-weight: 700; background: #fff; color: #1f3b12; border: 3px solid #1f3b12; }
+  .levels button.on { background: #7ed957; }
+  .levels button:disabled { opacity: .45; }
+  .levels button.on:disabled { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SNAKE</h1>
+  <div class="score">คะแนน<b id="score">0</b> &nbsp; สูงสุด<b id="best">0</b></div>
+  <div class="levels">
+    <button data-level="easy">ง่าย</button><button data-level="normal">ปกติ</button><button data-level="hard">ยาก</button>
+  </div>
+  <div class="frame">
+    <canvas id="board" width="800" height="800"></canvas>
+    <div id="message"></div>
+    <div id="toast" hidden>⚠️ ระวังหินผุด!</div>
+    <button id="restart" hidden>↻ เริ่มใหม่</button>
+  </div>
+  <div class="pad">
+    <button data-dir="up" aria-label="ขึ้น">▲</button>
+    <button data-dir="left" aria-label="ซ้าย">◀</button>
+    <button data-dir="down" aria-label="ลง">▼</button>
+    <button data-dir="right" aria-label="ขวา">▶</button>
+  </div>
+  <button id="pause" disabled>⏸ หยุดพัก</button>
+  <button id="sound">🔊 เสียง</button>
+  <p class="hint">ปัดบนสนาม กดปุ่ม หรือใช้ลูกศรคีย์บอร์ดเพื่อเลี้ยว</p>
+</main>
+
+<script>
+  const ctx = document.getElementById("board").getContext("2d");
+  ctx.scale(2, 2);           // วาดละเอียด 2 เท่า เส้นจะได้คม
+  const scoreBox = document.getElementById("score");
+  const messageBox = document.getElementById("message");
+  const COUNT = 10;          // ด้านละ 10 ช่อง = 100 ช่อง
+  const SIZE = 400 / COUNT;  // ขนาด 1 ช่อง
+  const DIRS = { up: {x:0,y:-1}, down: {x:0,y:1}, left: {x:-1,y:0}, right: {x:1,y:0} };
+
+  // ระดับความยาก: start/min = เวลาเดิน 1 ช่อง (มิลลิวินาที), up = เร็วขึ้นต่อคะแนน, rocks = หินพร้อมกันสูงสุด
+  const LEVELS = {
+    easy:   { start: 260, min: 180, up: 2, rocks: 2 },
+    normal: { start: 210, min: 130, up: 4, rocks: 3 },
+    hard:   { start: 170, min: 105, up: 4, rocks: 5 },
+  };
+  let level = "normal";
+  try { const saved = localStorage.getItem("snake:level"); if (Object.hasOwn(LEVELS, saved)) level = saved; } catch (e) {}
+  const speed = () => Math.max(LEVELS[level].min, LEVELS[level].start - score * LEVELS[level].up);
+
+  // เสียงสร้างด้วย Web Audio ไม่ต้องใช้ไฟล์เสียง
+  let audio = null, muted = false;
+  try { muted = localStorage.getItem("snake:muted") === "1"; } catch (e) {}
+  function unlockAudio() {          // เบราว์เซอร์ให้เปิดเสียงได้หลังผู้เล่นแตะหรือกดปุ่มแล้วเท่านั้น
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+    } catch (e) {}
+  }
+  function beep(from, to, time, type, delay = 0) {
+    if (muted || !audio) return;
+    const t0 = audio.currentTime + delay;
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t0);
+    osc.frequency.exponentialRampToValueAtTime(to, t0 + time);
+    gain.gain.setValueAtTime(.12, t0);
+    gain.gain.exponentialRampToValueAtTime(.001, t0 + time);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t0);
+    osc.stop(t0 + time);
+  }
+  const SOUND = {
+    eat:   () => beep(440, 880, .12, "square"),
+    gold:  () => [660, 880, 1320].forEach((f, i) => beep(f, f, .12, "triangle", i * .08)),
+    rock:  () => beep(160, 60, .18, "sawtooth"),
+    crash: () => beep(300, 40, .5, "sawtooth"),
+  };
+
+  // แอปเปิลทอง: โผล่เป็นบางครั้ง อยู่ไม่กี่วินาที ได้ 3 คะแนน
+  const GOLD_POINTS = 3, GOLD_TIME = 5000;
+  let gold, nextGold, meals;
+
+  function spawnGold() {
+    const free = [];
+    for (let x = 0; x < COUNT; x++)
+      for (let y = 0; y < COUNT; y++) {
+        const near = Math.abs(x - snake[0].x) + Math.abs(y - snake[0].y) < 3;
+        const taken = onSnake({x, y}) || (food && food.x === x && food.y === y) || rocks.some(r => r.x === x && r.y === y);
+        if (!near && !taken) free.push({x, y});
+      }
+    if (free.length) gold = { ...free[Math.floor(Math.random() * free.length)], left: GOLD_TIME };
+  }
+
+  function updateGold(dt) {
+    if (gold) {
+      gold.left -= dt;
+      if (gold.left <= 0) gold = null;
+    } else if ((nextGold -= dt) <= 0) {
+      spawnGold();
+      nextGold = random(7000, 14000);       // อีก 7-14 วินาทีจึงมีลูกใหม่
+    }
+  }
+
+  function drawGold() {
+    if (!gold || (gold.left < 1500 && Math.floor(gold.left / 150) % 2 === 0)) return;   // ใกล้หายจะกะพริบ
+    const x = (gold.x + .5) * SIZE, y = (gold.y + .5) * SIZE;
+    // วงแหวนบอกเวลาที่เหลือ
+    ctx.strokeStyle = "#f59f00";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * gold.left / GOLD_TIME);
+    ctx.stroke();
+    circle(x, y + 1, 13, INK);
+    circle(x, y + 1, 10.5, "#ffd43b");
+    circle(x - 4, y - 3, 3, "#fff9db");
+    limb(x, y - 11, x + 3, y - 16, 3, INK);
+  }
+
+  // คะแนนสูงสุดเก็บในเบราว์เซอร์ (บางโหมดใช้ localStorage ไม่ได้ จึงใช้ try)
+  let best = 0;
+  const bestKey = () => level === "normal" ? "snake:best" : "snake:best:" + level;
+  function loadBest() {
+    best = 0;
+    try { best = Number(localStorage.getItem(bestKey())) || 0; } catch (e) {}
+  }
+  loadBest();
+  function saveBest() {
+    if (score <= best) return;
+    best = score;
+    try { localStorage.setItem(bestKey(), best); } catch (e) {}
+  }
+
+  let paused, pausedT, toastTime;
+  const pauseButton = document.getElementById("pause");
+  const toast = document.getElementById("toast");
+
+  function setPause(on) {
+    if (!running || on === paused) return;
+    const now = performance.now();
+    if (on) pausedT = Math.min(1, (now - lastStep) / speed());
+    else { lastStep = now - pausedT * speed(); lastFrame = now; }
+    paused = on;
+  }
+
+  let snake, dir, queue, food, score, message;
+  let running, lastStep, oldTail, angle, hasMoved;
+  // สิ่งกีดขวาง (หินผุดจากดิน)  เวลาหน่วยเป็นมิลลิวินาที
+  const START_AT = 6;      // เก็บผลไม้ครบกี่ลูกจึงเริ่มมีหิน
+  const WARN = 700;        // ดินสั่นเตือนก่อนหินผุด (ยังเดินผ่านได้)
+  const RISE = 250;        // ผุดขึ้น
+  const SINK = 350;        // ดำลงดิน
+  const MIN_LIFE = 2000, MAX_LIFE = 4000;   // อยู่รวมทั้งหมดไม่เกิน 4 วินาที
+  let rocks, nextRock, lastFrame;
+
+  const random = (a, b) => a + Math.random() * (b - a);
+  const isSolid = r => r.age >= WARN && r.age < r.life - SINK;
+  const onSnake = c => snake.some(p => p.x === c.x && p.y === c.y);
+
+  function spawnRock() {
+    const free = [];
+    for (let x = 0; x < COUNT; x++)
+      for (let y = 0; y < COUNT; y++) {
+        const c = {x, y};
+        const nearHead = Math.abs(x - snake[0].x) + Math.abs(y - snake[0].y) < 4;   // ไม่ผุดจ่อหน้างู
+        const onFood = food && food.x === x && food.y === y;
+        const onGold = gold && gold.x === x && gold.y === y;
+        if (!nearHead && !onFood && !onGold && !onSnake(c) && !rocks.some(r => r.x === x && r.y === y)) free.push(c);
+      }
+    if (!free.length) return;
+    const cell = free[Math.floor(Math.random() * free.length)];
+    rocks.push({ ...cell, age: 0, life: random(MIN_LIFE, MAX_LIFE) });
+  }
+
+  function updateRocks(dt) {
+    for (const r of rocks) {
+      const before = r.age;
+      r.age += dt;
+      if (before < WARN && r.age >= WARN && !onSnake(r)) SOUND.rock();
+      // ถ้างูยังทับช่องอยู่ตอนหินจะผุด ให้ยกเลิกหินก้อนนั้น
+      if (before < WARN && r.age >= WARN && onSnake(r)) r.age = r.life;
+    }
+    rocks = rocks.filter(r => r.age < r.life);
+    if (meals >= START_AT) {
+      nextRock -= dt;
+      if (nextRock <= 0) {
+        if (rocks.length < LEVELS[level].rocks) spawnRock();
+        nextRock = random(700, 1800);       // สุ่มเวลาก้อนถัดไป
+      }
+    }
+  }
+
+  function drawRock(r) {
+    const x = (r.x + .5) * SIZE, y = (r.y + .5) * SIZE;
+    // h = หินโผล่พ้นดินแค่ไหน (0 ถึง 1)
+    let h = 0;
+    if (r.age >= r.life - SINK) h = Math.max(0, (r.life - r.age) / SINK);
+    else if (r.age >= WARN) h = Math.min(1, (r.age - WARN) / RISE);
+    const shake = r.age < WARN ? Math.sin(r.age / 25) * 2 : 0;
+
+    ctx.fillStyle = "#8d6039";               // หลุมดิน
+    ctx.beginPath();
+    ctx.ellipse(x + shake, y + 12, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (h > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - SIZE, y - SIZE * 2, SIZE * 2, SIZE * 2 + 13);   // ส่วนที่อยู่ใต้ดินมองไม่เห็น
+      ctx.clip();
+      ctx.translate(x, y + (1 - h) * 34);
+      ctx.fillStyle = "#adb5bd";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-16, 15); ctx.lineTo(-14, -4); ctx.lineTo(-6, -15);
+      ctx.lineTo(7, -13); ctx.lineTo(15, -2); ctx.lineTo(16, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      circle(-6, -6, 3.5, "#dee2e6");
+      ctx.restore();
+    }
+
+    // เศษดินกระเด็นตอนผุดและตอนดำลง
+    const burst = r.age >= WARN && r.age < WARN + RISE ? (r.age - WARN) / RISE
+                : r.age >= r.life - SINK ? (r.age - r.life + SINK) / SINK : null;
+    if (burst !== null)
+      for (const side of [-1, -.5, .5, 1])
+        circle(x + side * (10 + burst * 14), y + 11 - Math.sin(burst * Math.PI) * 14, 3, "#8d6039");
+    if (r.age < WARN) {
+      circle(x - 6 + shake, y + 9, 4, "#a9744a");
+      circle(x + 5 - shake, y + 10, 3, "#a9744a");
+    }
+  }
+
+  let crashAt;               // เวลาที่ชน (null = ยังไม่ชน)
+  const frame = document.querySelector(".frame");
+  const restartButton = document.getElementById("restart");
+
+  // เริ่มเกมใหม่
+  function start() {
+    snake = [{x:4,y:5}, {x:3,y:5}];   // ช่องแรกคือหัว
+    dir = DIRS.right;
+    queue = [];                       // ปุ่มทิศที่กดรอไว้
+    angle = 0;                        // มุมที่หัวงูหันอยู่
+    oldTail = null;
+    crashAt = null;
+    frame.classList.remove("shake");
+    running = false;                  // รอผู้เล่นกดปุ่มทิศก่อน
+    score = 0;
+    rocks = [];
+    paused = false;
+    pausedT = 1;
+    toastTime = 0;
+    gold = null;
+    nextGold = 6000;
+    meals = 0;                        // จำนวนผลไม้ที่เก็บแล้ว
+    nextRock = 500;
+    message = "";
+    placeFood();
+  }
+
+  // สุ่มอาหารในช่องที่งูไม่ได้ทับ
+  function placeFood() {
+    const empty = [];
+    for (let x = 0; x < COUNT; x++)
+      for (let y = 0; y < COUNT; y++)
+        if (!snake.some(p => p.x === x && p.y === y) &&
+            !(rocks || []).some(r => r.x === x && r.y === y) &&
+            !(gold && gold.x === x && gold.y === y)) empty.push({x, y});
+    if (!empty.length && (gold || (rocks && rocks.length))) {
+      gold = null;   // ช่องที่เหลือมีแต่หิน: เอาหินออกก่อน
+      rocks = [];
+      return placeFood();
+    }
+    food = empty[Math.floor(Math.random() * empty.length)];
+  }
+
+  // ทำงาน 1 จังหวะ
+  function step() {
+    dir = queue.shift() || dir;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    const eat = head.x === food.x && head.y === food.y;
+    const eatGold = gold !== null && head.x === gold.x && head.y === gold.y;
+    // ถ้าไม่ได้กิน หางจะขยับออก จึงไม่นับหางตอนเช็กการชน
+    const growing = eat || eatGold;
+    const body = growing ? snake : snake.slice(0, -1);
+    const hitWall = head.x < 0 || head.y < 0 || head.x >= COUNT || head.y >= COUNT;
+    const hitRock = rocks.some(r => r.x === head.x && r.y === head.y && isSolid(r));
+    if (hitWall || hitRock || body.some(p => p.x === head.x && p.y === head.y)) {
+      crashAt = performance.now();    // เริ่มอนิเมชั่นชน
+      frame.classList.add("shake");
+      SOUND.crash();
+      return end("คุณแพ้แล้ว!");
+    }
+
+    snake.unshift(head);              // เพิ่มหัวใหม่
+    oldTail = null;
+    if (eat || eatGold) {
+      const before = meals;
+      meals++;
+      score += eatGold ? GOLD_POINTS : 1;
+      saveBest();
+      if (before < START_AT && meals >= START_AT) toastTime = 2000;     // เตือนเรื่องหินนาน 2 วินาที
+      if (eatGold) { gold = null; SOUND.gold(); } else SOUND.eat();
+    }
+    if (!growing) {
+      oldTail = snake.pop();          // ตัดหาง และจำไว้ใช้ทำอนิเมชั่น
+    }
+    if (snake.length === COUNT * COUNT) { food = gold = null; return end("ชนะแล้ว!"); }
+    if (eat) placeFood();
+  }
+
+  function end(text) {
+    running = false;
+    message = text;
+    oldTail = null;
+  }
+
+  // วาดสี่เหลี่ยมมุมมน
+  function box(x, y, w, h, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  }
+
+  // วาดวงกลม
+  function circle(x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const INK = "#1f3b12";     // สีเส้นขอบการ์ตูน
+
+  function limb(x1, y1, x2, y2, width, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  // t คือเดินไปได้กี่ส่วนของช่องแล้ว (0 ถึง 1)
+  function draw(t) {
+    // สนามหญ้าลายตาราง
+    for (let i = 0; i < COUNT; i++)
+      for (let j = 0; j < COUNT; j++) {
+        ctx.fillStyle = (i + j) % 2 ? "#aede7f" : "#a9da7a";
+        ctx.fillRect(i * SIZE, j * SIZE, SIZE, SIZE);
+      }
+
+    // แอปเปิลการ์ตูน เด้งดึ๋งเบา ๆ
+    if (food) {
+      const x = (food.x + .5) * SIZE, y = (food.y + .5) * SIZE + Math.sin(performance.now() / 220) * 1.5;
+      circle(x, y + 2, 14.5, INK);
+      circle(x, y + 2, 12, "#ff4d4f");
+      circle(x - 5, y - 3, 3, "#fff");
+      limb(x, y - 11, x + 2, y - 17, 3, INK);
+      ctx.fillStyle = "#51cf66";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x + 8, y - 15, 6, 3.5, -.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    rocks.forEach(drawRock);
+    drawGold();
+
+    // จุดที่อยู่ระหว่างช่อง a กับ b
+    const between = (a, b) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    const moving = running && t < 1;
+
+    // หัวค่อย ๆ เลื่อนจากช่องเก่า ส่วนหางค่อย ๆ หดตาม
+    const points = snake.slice();
+    if (moving && hasMoved) {
+      points[0] = between(snake[1], snake[0]);
+      if (oldTail) points.push(between(oldTail, snake[snake.length - 1]));
+    }
+
+    // อนิเมชั่นชน: พุ่งเข้าไป แล้วเด้งกลับแบบค่อย ๆ นิ่ง
+    const lost = crashAt !== null;
+    const since = lost ? performance.now() - crashAt : 0;
+    let push = 0;                       // ระยะที่งูขยับ (หน่วยเป็นช่อง)
+    if (lost && since < 100) push = .35 * since / 100;
+    else if (lost && since < 700) {
+      const k = (since - 100) / 600;
+      push = .35 * Math.cos(k * Math.PI * 3) * (1 - k) - .25 * Math.sin(k * Math.PI);
+    }
+    ctx.save();
+    ctx.translate(dir.x * push * SIZE, dir.y * push * SIZE);
+
+    // ตัวงูการ์ตูน: เส้นขอบหนา สีสดเรียบ ๆ และลายจุด
+    const blink = lost && since < 900 && Math.floor(since / 120) % 2 === 0;
+    const skin = lost ? (blink ? "#ffc9c9" : "#ff6b6b") : "#7ed957";
+        ctx.lineCap = ctx.lineJoin = "round";
+
+    function stroke(color, width, dy) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = SIZE * width;
+      ctx.beginPath();
+      points.forEach((p, i) => {
+        const x = (p.x + .5) * SIZE, y = (p.y + .5) * SIZE + dy;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    stroke("rgba(31,59,18,.25)", .7, 6);  // เงา
+    stroke(INK, .7, 0);                   // เส้นขอบ
+    stroke(skin, .54, 0);                 // สีตัว
+    // หมุนหัวไปหาทิศใหม่ทีละนิด (เลือกทางหมุนที่สั้นที่สุด)
+    const look = queue[0] || dir;
+    const target = Math.atan2(look.y, look.x);
+    angle += Math.atan2(Math.sin(target - angle), Math.cos(target - angle)) * .3;
+
+    ctx.save();
+    ctx.translate((points[0].x + .5) * SIZE, (points[0].y + .5) * SIZE);
+    ctx.rotate(angle);
+
+    // ลิ้นสองแฉก แลบเป็นจังหวะ
+    if (lost || performance.now() % 1400 < 350) {
+      limb(14, 0, 28, 0, 4, "#f03e7a");
+      limb(28, 0, 33, -4, 3, "#f03e7a");
+      limb(28, 0, 33, 4, 3, "#f03e7a");
+    }
+
+    // หัวกลมโต
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 19, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // ตา 2 ข้างแยกกันชัด กะพริบเป็นบางครั้ง
+    const closed = !lost && performance.now() % 3000 < 130;
+    for (const y of [-7.5, 7.5]) {
+      if (lost) {                         // ตาเป็นกากบาท
+        limb(3, y - 4, 11, y + 4, 2.5, INK);
+        limb(11, y - 4, 3, y + 4, 2.5, INK);
+      } else if (closed) {
+        limb(7, y - 4, 7, y + 4, 2.5, INK);
+      } else {
+        circle(7, y, 6.5, INK);
+        circle(7, y, 5, "#fff");
+        circle(8.5, y, 2.8, INK);
+      }
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // ประกายกระจายจากจุดที่ชน
+    if (lost && since > 80 && since < 600) {
+      const k = (since - 80) / 520;
+      const cx = (snake[0].x + .5 + dir.x * .5) * SIZE, cy = (snake[0].y + .5 + dir.y * .5) * SIZE;
+      ctx.globalAlpha = 1 - k;
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5, r = 8 + k * SIZE;
+        circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4 * (1 - k) + 1, i % 2 ? "#facc15" : "#fb923c");
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    scoreBox.textContent = score;
+    document.getElementById("best").textContent = best;
+    toast.hidden = !(toastTime > 0 && running);
+    document.querySelectorAll("[data-level]").forEach(b => {
+      b.classList.toggle("on", b.dataset.level === level);
+      b.disabled = running;                 // เปลี่ยนระดับได้ตอนยังไม่เริ่มหรือจบเกมแล้ว
+    });
+    document.getElementById("sound").textContent = muted ? "🔇 ปิดเสียง" : "🔊 เสียง";
+    pauseButton.disabled = !running;
+    pauseButton.textContent = paused ? "▶ เล่นต่อ" : "⏸ หยุดพัก";
+    // รอให้ชนเสร็จก่อน แล้วค่อยขึ้นข้อความแพ้
+    const waiting = lost && since < 650;
+    messageBox.textContent = waiting ? "" : message || (paused ? "หยุดพัก" : running ? "" : "กดปุ่มลูกศรเพื่อเริ่ม");
+    messageBox.className = lost && !waiting ? "lose" : "";
+    restartButton.hidden = !message || waiting;   // ปุ่มเริ่มใหม่ขึ้นตอนจบเกมเท่านั้น
+  }
+
+  // วาดใหม่ทุกเฟรม และเดิน 1 ช่องเมื่อครบเวลา
+  function loop() {
+    const now = performance.now();
+    const dt = Math.min(100, now - (lastFrame || now));
+    lastFrame = now;
+    if (running && !paused) {
+      updateRocks(dt);                      // หินนับเวลาเฉพาะตอนเกมเดินอยู่
+      updateGold(dt);
+      toastTime -= dt;
+      if (now - lastStep >= speed()) {
+        lastStep = now - lastStep > speed() * 2 ? now : lastStep + speed();
+        step();
+        hasMoved = true;
+      }
+    }
+    draw(!running ? 1 : paused ? pausedT : Math.min(1, (now - lastStep) / speed()));
+    requestAnimationFrame(loop);
+  }
+
+  function turn(name) {
+    if (message || paused) return;
+    const d = DIRS[name];
+    const last = queue[queue.length - 1] || dir;
+    if (d.x === -last.x && d.y === -last.y) return;   // ห้ามหันกลับ 180 องศา
+    if (d !== last && queue.length < 2) queue.push(d); // จำได้ 2 ปุ่ม กดเลี้ยวติดกันไม่หาย
+    if (!running) {                                    // ปุ่มแรก: ออกตัวทันที
+      running = true;
+      hasMoved = false;
+      lastStep = performance.now() - speed();
+    }
+  }
+
+  document.querySelectorAll("[data-dir]").forEach(b => b.onpointerdown = () => turn(b.dataset.dir));
+  document.getElementById("restart").onclick = start;
+  document.addEventListener("pointerdown", unlockAudio);
+  document.addEventListener("keydown", unlockAudio);
+
+  const levelButtons = document.querySelectorAll("[data-level]");
+  levelButtons.forEach(b => b.onclick = () => {
+    level = b.dataset.level;
+    try { localStorage.setItem("snake:level", level); } catch (e) {}
+    loadBest();
+    start();
+    b.blur();
+  });
+  const soundButton = document.getElementById("sound");
+  soundButton.onclick = () => {
+    muted = !muted;
+    try { localStorage.setItem("snake:muted", muted ? "1" : "0"); } catch (e) {}
+    soundButton.blur();
+  };
+  pauseButton.onclick = () => { setPause(!paused); pauseButton.blur(); };
+  // สลับไปแอปอื่นให้หยุดเกมเอง
+  document.addEventListener("visibilitychange", () => { if (document.hidden) setPause(true); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "p" || e.key === "P" || e.key === " ") { e.preventDefault(); setPause(!paused); }
+  });
+
+  // ปัดบนสนามเพื่อเลี้ยว (ปัดต่อเนื่องได้โดยไม่ต้องยกนิ้ว)
+  const board = document.getElementById("board");
+  let swipe = null;
+  board.onpointerdown = e => { swipe = { x: e.clientX, y: e.clientY }; board.setPointerCapture(e.pointerId); };
+  board.onpointermove = e => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    swipe = { x: e.clientX, y: e.clientY };
+  };
+  board.onpointerup = board.onpointercancel = () => { swipe = null; };
+  document.addEventListener("keydown", e => {
+    const name = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right" }[e.key];
+    if (name) { e.preventDefault(); turn(name); }
+  });
+
+  start();
+  loop();
+</script>
+</body>
+</html>
